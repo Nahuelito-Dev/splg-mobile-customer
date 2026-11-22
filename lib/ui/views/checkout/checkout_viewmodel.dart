@@ -76,7 +76,7 @@ class CheckoutViewModel extends ReactiveViewModel {
 
   void setPaymentMethod(PaymentMethod method) {
     // Mientras confirma, el pedido que sale es el que se cotizó.
-    if (isBusy) return;
+    if (isBusy || !kSelectablePaymentMethods.contains(method)) return;
     _selectedPaymentMethod = method;
     paymentOpen = false;
     rebuildUi();

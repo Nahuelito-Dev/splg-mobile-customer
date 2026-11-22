@@ -130,8 +130,6 @@ class _CylinderDetailSheetState extends State<CylinderDetailSheet> {
             const SizedBox(height: 10),
             pay(SplgIcons.cash, 'Efectivo',
                 _payNote('CASH', 'Pagás al recibir el pedido')),
-            pay(SplgIcons.bank, 'Transferencia',
-                _payNote('TRANSFER', 'Pagás por transferencia bancaria')),
             pay(SplgIcons.card, 'Mercado Pago',
                 _payNote('MERCADOPAGO', 'Tarjeta de crédito o débito')),
             const SizedBox(height: 16),

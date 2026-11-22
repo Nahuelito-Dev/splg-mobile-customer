@@ -49,7 +49,7 @@ List<SplgAccordionEntry> helpEntriesFor(List<PaymentTerm> terms) => [
       ),
     ];
 
-/// "Efectivo al recibir, transferencia (con un 10 % de recargo) y Mercado Pago."
+/// "Efectivo al recibir y Mercado Pago (con un 10 % de recargo)."
 /// Lo que no tiene recargo, o que el back no informó, va sin mención.
 String paymentHelpBody(List<PaymentTerm> terms) {
   String withSurcharge(String text, String key) {
@@ -59,8 +59,7 @@ String paymentHelpBody(List<PaymentTerm> terms) {
         : text;
   }
 
-  return '${withSurcharge('Efectivo al recibir', 'CASH')}, '
-      '${withSurcharge('transferencia', 'TRANSFER')} y '
+  return '${withSurcharge('Efectivo al recibir', 'CASH')} y '
       '${withSurcharge('Mercado Pago', 'MERCADOPAGO')}.';
 }
 

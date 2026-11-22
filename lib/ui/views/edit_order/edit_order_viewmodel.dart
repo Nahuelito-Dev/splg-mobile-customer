@@ -25,10 +25,11 @@ import 'package:splg_customer/ui/common/formatters.dart';
 import 'package:splg_customer/ui/common/load_view_model.dart';
 
 /// Medios de pago que el cliente puede elegir al modificar un pedido: el back
-/// no deja pasarlo a Mercado Pago (hay que cancelar y pedir de nuevo).
+/// no deja pasarlo a Mercado Pago (hay que cancelar y pedir de nuevo) ni a
+/// transferencia (la distribuidora ya no la acepta). Un pedido viejo por
+/// transferencia puede pasarse a efectivo.
 const List<PaymentMethod> kEditablePaymentMethods = [
   PaymentMethod.cash,
-  PaymentMethod.online,
 ];
 
 /// Modificar un pedido pendiente: garrafas, dirección, fecha y franja, medio

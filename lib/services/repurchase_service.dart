@@ -123,7 +123,11 @@ class RepurchaseService {
       {
         'addressId': addressId,
         if (invitation.paymentMethod != null)
-          'paymentMethod': invitation.paymentMethod,
+          // Una sugerencia vieja por transferencia se cotiza en efectivo: la
+          // distribuidora ya no la acepta.
+          'paymentMethod': invitation.paymentMethod == 'transfer'
+              ? 'cash'
+              : invitation.paymentMethod,
         'items': [
           for (final i in invitation.items)
             {

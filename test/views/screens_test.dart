@@ -957,18 +957,13 @@ void main() {
       when(gas.paymentTerms()).thenAnswer((_) async => [
             const PaymentTerm(key: 'CASH', name: 'Efectivo', percentage: 0),
             const PaymentTerm(
-                key: 'TRANSFER', name: 'Transferencia', percentage: 7.5),
-            const PaymentTerm(
                 key: 'MERCADOPAGO', name: 'Mercado Pago', percentage: 0),
           ]);
       await t.pumpWidget(app(const HelpView()));
       await settle(t);
       await t.tap(find.text('¿Qué formas de pago hay?'));
       await settle(t);
-      expect(
-          find.text(
-              'Efectivo al recibir, transferencia (con un 7,5 % de recargo) y Mercado Pago.'),
-          findsOneWidget);
+      expect(find.text('Efectivo al recibir y Mercado Pago.'), findsOneWidget);
       expect(find.textContaining('10 %'), findsNothing);
     });
 
@@ -979,15 +974,13 @@ void main() {
       when(gas.paymentTerms()).thenAnswer((_) async => [
             const PaymentTerm(key: 'CASH', name: 'Efectivo', percentage: 0),
             const PaymentTerm(
-                key: 'TRANSFER', name: 'Transferencia', percentage: 7.5),
-            const PaymentTerm(
                 key: 'MERCADOPAGO', name: 'Mercado Pago', percentage: 12),
           ]);
       await t.pumpWidget(app(Scaffold(
           body: CylinderDetailSheet(cylinder: cylinder(), onAdd: () {}))));
       await settle(t);
-      expect(find.text('Recargo del 7,5 %'), findsOneWidget);
       expect(find.text('Recargo del 12 %'), findsOneWidget);
+      expect(find.text('Transferencia'), findsNothing);
       expect(find.text('Pagás al recibir el pedido'), findsOneWidget);
       expect(find.textContaining('10 %'), findsNothing);
     });
@@ -1128,7 +1121,7 @@ void main() {
       CheckoutViewModel.quoteDebounce = Duration.zero;
       addTearDown(() =>
           CheckoutViewModel.quoteDebounce = const Duration(milliseconds: 400));
-      // El precio lo calcula el back: la transferencia suma su recargo.
+      // El precio lo calcula el back: Mercado Pago suma su recargo.
       final history = locator<HistoryService>() as MockHistoryService;
       when(history.quoteOrder(any,
               timeSlotId: anyNamed('timeSlotId'),
@@ -1143,7 +1136,7 @@ void main() {
                   (i.positionalArguments.first as Order).paymentMethod ==
                           PaymentMethod.cash
                       ? 'cash'
-                      : 'transfer',
+                      : 'mercadopago',
               paymentSurchargePercentage:
                   (i.positionalArguments.first as Order).paymentMethod ==
                           PaymentMethod.cash
@@ -1191,19 +1184,21 @@ void main() {
           isNotNull);
     });
 
-    phoneTest('forma de pago: despliega y suma el recargo de transferencia',
+    phoneTest(
+        'forma de pago: despliega, no ofrece transferencia y suma el recargo',
         (t) async {
       await t.pumpWidget(app(const CheckoutView()));
       await settle(t);
       await t.tap(find.byKey(const Key('checkout-payment')));
       await settle(t);
-      expect(find.text('Transferencia'), findsOneWidget);
-      await t.tap(find.byKey(const Key('pay-online')));
+      expect(find.text('Transferencia'), findsNothing);
+      expect(find.byKey(const Key('pay-online')), findsNothing);
+      await t.tap(find.byKey(const Key('pay-mercadoPago')));
       await settle(t);
       expect(find.text('\$1.980'), findsWidgets);
       expect(
           find.byKey(const Key('checkout-payment-surcharge')), findsOneWidget);
-      expect(find.text('Recargo por transferencia (10 %)'), findsOneWidget);
+      expect(find.text('Recargo por Mercado Pago (10 %)'), findsOneWidget);
     });
 
     // El % y el monto salen de la cotización del back: la app no calcula nada.
@@ -1213,7 +1208,7 @@ void main() {
       (10.0, 180.0, '\$1.980'),
     ]) {
       phoneTest(
-          'con recargo de transferencia en ${c.$1} %: lo que dice la cotización',
+          'con recargo de Mercado Pago en ${c.$1} %: lo que dice la cotización',
           (t) async {
         final history = locator<HistoryService>() as MockHistoryService;
         when(history.quoteOrder(any,
@@ -1221,13 +1216,13 @@ void main() {
                 fromCart: anyNamed('fromCart')))
             .thenAnswer((_) async => backQuote(
                 paymentSurcharge: c.$2,
-                paymentMethod: 'transfer',
+                paymentMethod: 'mercadopago',
                 paymentSurchargePercentage: c.$1));
         await t.pumpWidget(app(const CheckoutView()));
         await settle(t);
         await t.tap(find.byKey(const Key('checkout-payment')));
         await settle(t);
-        await t.tap(find.byKey(const Key('pay-online')));
+        await t.tap(find.byKey(const Key('pay-mercadoPago')));
         await settle(t);
         expect(find.text(c.$3), findsWidgets);
         if (c.$2 == 0) {
@@ -1236,7 +1231,7 @@ void main() {
         } else {
           expect(
               find.text(
-                  'Recargo por transferencia (${c.$1 == 7.5 ? '7,5' : '10'} %)'),
+                  'Recargo por Mercado Pago (${c.$1 == 7.5 ? '7,5' : '10'} %)'),
               findsOneWidget);
         }
       });
@@ -1434,14 +1429,14 @@ void main() {
           isNull);
     });
 
-    phoneTest('la forma de pago no ofrece Mercado Pago', (t) async {
+    phoneTest('la forma de pago sólo ofrece efectivo', (t) async {
       await t.pumpWidget(app(EditOrderView(order: editable())));
       await settle(t);
       await t.tap(find.byKey(const Key('edit-payment')));
       await settle(t);
 
       expect(find.byKey(const Key('edit-pay-cash')), findsOneWidget);
-      expect(find.byKey(const Key('edit-pay-online')), findsOneWidget);
+      expect(find.byKey(const Key('edit-pay-online')), findsNothing);
       expect(find.byKey(const Key('edit-pay-mercadoPago')), findsNothing);
       expect(find.text('Mercado Pago'), findsNothing);
     });

@@ -201,17 +201,18 @@ void main() {
       m.dispose();
     });
 
-    test('no se puede pasar a Mercado Pago; transferencia sí y suma recargo',
-        () async {
+    test('no se puede pasar a Mercado Pago ni a transferencia', () async {
       final m = await ready();
+      final before = quoted.length;
 
       m.setPaymentMethod(PaymentMethod.mercadoPago);
       expect(m.paymentMethod, PaymentMethod.cash);
 
       m.setPaymentMethod(PaymentMethod.online);
       await wait();
-      expect(m.quote!.paymentSurcharge, 180);
-      expect(m.quote!.total, 2030);
+      expect(m.paymentMethod, PaymentMethod.cash);
+      expect(quoted.length, before);
+      expect(kEditablePaymentMethods, [PaymentMethod.cash]);
       m.dispose();
     });
 
@@ -242,13 +243,13 @@ void main() {
       final m = EditOrderViewModel(original: original());
       await m.initialize();
       await wait(); // sale la primera y queda colgada
-      m.setPaymentMethod(PaymentMethod.online);
+      m.changeQuantity(m.cylinders.first, 1);
       await wait();
 
       first.complete(backQuote(unit: 1));
       await wait();
 
-      expect(m.quote!.paymentSurcharge, 180);
+      expect(m.quote!.total, 2750);
       m.dispose();
     });
 
@@ -469,7 +470,7 @@ void main() {
       final f = m.save();
       expect(m.saving, isTrue);
       m.changeQuantity(m.cylinders.first, 1);
-      m.setPaymentMethod(PaymentMethod.online);
+      m.setPaymentMethod(PaymentMethod.mercadoPago);
       m.selectTimeSlot('s2');
       expect(m.quantityOf('g1'), 2);
       expect(m.paymentMethod, PaymentMethod.cash);

@@ -62,6 +62,14 @@ bool isActive(OrderStatus s) =>
     s == OrderStatus.accepted ||
     s == OrderStatus.outForDelivery;
 
+/// Medios que el cliente puede elegir en un pedido nuevo: la distribuidora ya
+/// no acepta transferencias (`PaymentMethod.online` queda sólo para leer
+/// pedidos viejos).
+const List<PaymentMethod> kSelectablePaymentMethods = [
+  PaymentMethod.cash,
+  PaymentMethod.mercadoPago,
+];
+
 String paymentLabel(PaymentMethod m) => switch (m) {
       PaymentMethod.cash => 'Efectivo',
       PaymentMethod.online => 'Transferencia',

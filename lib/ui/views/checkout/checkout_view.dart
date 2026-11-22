@@ -234,7 +234,7 @@ class CheckoutView extends StackedView<CheckoutViewModel> {
                         onTap: model.togglePayment,
                       ),
                       if (model.paymentOpen)
-                        for (final m in PaymentMethod.values)
+                        for (final m in kSelectablePaymentMethods)
                           SplgRadioRow(
                             key: Key('pay-${m.name}'),
                             onDark: true,

@@ -132,15 +132,14 @@ void main() {
 
     test('la ayuda menciona sólo los recargos que el back informa', () {
       expect(paymentHelpBody(terms),
-          'Efectivo al recibir, transferencia (con un 7,5 % de recargo) y Mercado Pago (con un 10 % de recargo).');
-      expect(paymentHelpBody(const []),
-          'Efectivo al recibir, transferencia y Mercado Pago.');
+          'Efectivo al recibir y Mercado Pago (con un 10 % de recargo).');
+      expect(paymentHelpBody(const []), 'Efectivo al recibir y Mercado Pago.');
       expect(
           paymentHelpBody(PaymentTerm.listFromJson([
             {'name': 'T', 'key': 'TRANSFER', 'surcharge': 0},
             {'name': 'M', 'key': 'MERCADOPAGO', 'surcharge': 0},
           ])),
-          'Efectivo al recibir, transferencia y Mercado Pago.');
+          'Efectivo al recibir y Mercado Pago.');
     });
   });
 }
