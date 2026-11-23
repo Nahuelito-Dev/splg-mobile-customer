@@ -26,21 +26,22 @@ class AppPermissions extends PermissionsService {
   /// Misma cámara, otro motivo: el texto cambia según para qué se pide.
   final PermissionsService _photoCamera;
 
-  /// Cámara para sacar una foto (perfil o reclamo). `ensure(camera)` queda para
-  /// el QR de la entrega.
+  /// Cámara para sacar una foto (perfil o reclamo).
   Future<PermissionOutcome> ensureCameraForPhoto() =>
       _photoCamera.ensure(AppPermission.camera);
 
+  static const _cameraCopy = PermissionCopy(
+    title: 'Cámara',
+    rationale:
+        'SPLG usa la cámara para sacar la foto de tu perfil o la de un reclamo.',
+    deniedMessage:
+        'Sin la cámara no podemos sacar la foto. Podés elegir una de tu galería.',
+    settingsMessage:
+        'La cámara está desactivada para SPLG. Activala desde Ajustes para sacar fotos, o elegí una de tu galería.',
+  );
+
   static const Map<AppPermission, PermissionCopy> _photoCameraCopy = {
-    AppPermission.camera: PermissionCopy(
-      title: 'Cámara',
-      rationale:
-          'SPLG usa la cámara para sacar la foto de tu perfil o la de un reclamo.',
-      deniedMessage:
-          'Sin la cámara no podemos sacar la foto. Podés elegir una de tu galería.',
-      settingsMessage:
-          'La cámara está desactivada para SPLG. Activala desde Ajustes para sacar fotos, o elegí una de tu galería.',
-    ),
+    AppPermission.camera: _cameraCopy,
   };
 
   static const Map<AppPermission, PermissionCopy> _copy = {
@@ -53,15 +54,7 @@ class AppPermissions extends PermissionsService {
       settingsMessage:
           'La ubicación está desactivada para SPLG. Activala desde Ajustes si querés que el mapa te ubique.',
     ),
-    AppPermission.camera: PermissionCopy(
-      title: 'Cámara',
-      rationale:
-          'SPLG usa la cámara para escanear el código QR que te muestra el chofer al entregar el pedido.',
-      deniedMessage:
-          'Sin la cámara no podemos escanear el QR de la entrega. Podés volver a intentarlo.',
-      settingsMessage:
-          'La cámara está desactivada para SPLG. Activala desde Ajustes para escanear el QR de la entrega.',
-    ),
+    AppPermission.camera: _cameraCopy,
     AppPermission.notifications: PermissionCopy(
       title: 'Notificaciones',
       rationale:

@@ -7,6 +7,7 @@ import 'package:splg_customer/ui/common/status_bar.dart';
 
 import 'order_tracking_viewmodel.dart';
 import 'widgets/arriving_banner.dart';
+import 'widgets/delivery_code_card.dart';
 
 /// Seguimiento del pedido con la distribución de la referencia de diseño: mapa
 /// a pantalla completa con el estado arriba y, abajo, la hoja con el
@@ -316,19 +317,17 @@ class _ActiveContent extends StatelessWidget {
                   const SizedBox(height: 12),
                   _DriverCard(model: model),
                 ],
-                if (model.canConfirmDelivery) ...[
+                if (model.showDeliveryCode) ...[
                   const SizedBox(height: 12),
-                  SplgButton(
-                    key: const Key('tracking-confirm-qr'),
-                    title: 'Confirmar entrega (escanear QR)',
-                    onPressed: model.confirmDeliveryByScan,
-                  ),
-                  const SizedBox(height: 8),
-                  SplgButton(
-                    key: const Key('tracking-confirm-code'),
-                    title: 'Ingresar el código',
-                    style: SplgButtonStyle.outlined,
-                    onPressed: model.confirmDeliveryByCode,
+                  DeliveryCodeCard(
+                    code: model.deliveryCode,
+                    loading: model.loadingDeliveryCode,
+                    error: model.deliveryCodeError,
+                    wrongCodeNotice: model.wrongCodeNotice,
+                    blocked: model.deliveryCodeBlocked,
+                    regenerating: model.regeneratingDeliveryCode,
+                    onRetry: model.loadDeliveryCode,
+                    onRegenerate: model.regenerateDeliveryCode,
                   ),
                 ],
                 if (model.showTransferCard) ...[

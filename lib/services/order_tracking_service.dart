@@ -5,43 +5,64 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:splg_customer/core/config/app_config.dart';
 import 'package:splg_customer/core/network/api_client.dart';
-import 'package:splg_customer/core/network/idempotency.dart';
 import 'package:splg_customer/core/network/order_gone.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 import 'package:splg_lib/network/api_error_text.dart';
 
-/// Cómo terminó el intento de confirmar la entrega con el código del QR.
-/// - `invalidCode`: el back lo rechazó con un 400 de negocio (código que no
-///   coincide o pedido que ya no está en camino).
-/// - `otherOrder`: el back reconoció el código como el de otro pedido en
-///   camino del mismo cliente (`code: DELIVERY_CODE_OTRO_PEDIDO`).
-/// - `malformedCode`: el back dijo que no tiene forma de código de entrega, o
-///   sea que se leyó o se tipeó mal (`code: DELIVERY_CODE_FORMATO`).
-/// - `blocked`: 409 `DELIVERY_CODE_BLOQUEADO`, se agotaron los intentos: el
-///   chofer tiene que generar un código nuevo.
-/// - `sessionExpired`: 401, la sesión dejó de valer.
-/// - `networkError`: no hubo respuesta (sin conexión, timeout).
-/// - `failed`: cualquier otro rechazo (403, 404, 5xx...).
-enum ConfirmDeliveryResult {
+/// Código de entrega del pedido (`GET /api/v3/orders/:id/delivery-code`): lo
+/// ve el cliente y se lo dice al chofer cuando llega. El chofer es quien lo
+/// escribe; el cliente nunca confirma la entrega por su cuenta.
+class DeliveryCodeInfo {
+  const DeliveryCodeInfo({
+    required this.code,
+    this.attempts = 0,
+    this.blocked = false,
+  });
+
+  /// Los 6 dígitos tal como los manda el back.
+  final String code;
+
+  /// Intentos fallidos del chofer con este código.
+  final int attempts;
+
+  /// El chofer agotó los intentos: hay que generar un código nuevo.
+  final bool blocked;
+}
+
+/// Cómo terminó pedir o regenerar el código de entrega.
+/// - `notAvailable`: 409 `ORDER_WITHOUT_DELIVERY_CODE` (el pedido no está
+///   aceptado ni en camino) o 404: no hay código que mostrar.
+/// - `sessionExpired`: 401.
+/// - `networkError`: sin respuesta (sin conexión, timeout).
+/// - `failed`: cualquier otro rechazo (403, 5xx...).
+enum DeliveryCodeResult {
   success,
-  invalidCode,
-  otherOrder,
-  malformedCode,
-  blocked,
+  notAvailable,
   sessionExpired,
   networkError,
   failed,
 }
 
-/// Resultado de confirmar la entrega más el texto listo para mostrar (el
-/// mensaje del back cuando es de negocio y está en castellano).
-class ConfirmDeliveryOutcome {
-  const ConfirmDeliveryOutcome(this.result, [this.message]);
+class DeliveryCodeOutcome {
+  const DeliveryCodeOutcome(this.result, {this.info, this.message});
 
-  final ConfirmDeliveryResult result;
+  final DeliveryCodeResult result;
+  final DeliveryCodeInfo? info;
+
+  /// Texto listo para mostrar cuando no es éxito.
   final String? message;
 
-  bool get isSuccess => result == ConfirmDeliveryResult.success;
+  bool get isSuccess => result == DeliveryCodeResult.success;
+}
+
+/// Aviso `order:delivery-code-failed`: el chofer ingresó un código incorrecto.
+class DeliveryCodeFailure {
+  const DeliveryCodeFailure({required this.attempts, this.remaining});
+
+  final int attempts;
+
+  /// Intentos que le quedan al chofer (null si el back no lo informó).
+  final int? remaining;
 }
 
 /// Qué pasó con el pedido sin ser un cambio de estado.
@@ -123,6 +144,9 @@ class OrderTrackingService {
   final _cancellationController = StreamController<String>.broadcast();
   final _cancelledByController = StreamController<String>.broadcast();
   final _arrivedController = StreamController<void>.broadcast();
+  final _codeFailedController =
+      StreamController<DeliveryCodeFailure>.broadcast();
+  final _codeBlockedController = StreamController<void>.broadcast();
   final _expressDegradedController = StreamController<void>.broadcast();
   final _orderChangedController = StreamController<void>.broadcast();
   final _liveEventController = StreamController<OrderLiveEvent>.broadcast();
@@ -146,6 +170,14 @@ class OrderTrackingService {
 
   /// El repartidor avisó que llegó (`order:arrived`).
   Stream<void> get arrivedUpdates => _arrivedController.stream;
+
+  /// El chofer ingresó un código incorrecto (`order:delivery-code-failed`).
+  Stream<DeliveryCodeFailure> get deliveryCodeFailures =>
+      _codeFailedController.stream;
+
+  /// El chofer agotó los intentos (`order:delivery-code-blocked`): el cliente
+  /// tiene que generar un código nuevo.
+  Stream<void> get deliveryCodeBlocks => _codeBlockedController.stream;
 
   /// Un pedido express pasó al reparto común (`order:express-degraded`).
   Stream<void> get expressDegradedUpdates => _expressDegradedController.stream;
@@ -218,108 +250,100 @@ class OrderTrackingService {
     }
   }
 
-  /// Claves de idempotencia de la confirmación, por pedido y código leído.
-  final _deliveryKeys = IdempotencyKeys();
-
-  /// POST /orders/:orderId/confirm-delivery con el codigo leido del QR del
-  /// chofer. Idempotente via header `Idempotency-Key`: el mismo pedido y
-  /// código reusan la clave mientras no haya respuesta definitiva (sin
-  /// respuesta, 5xx, 429, 409 "en curso" o 422), asi el reintento no
-  /// reprocesa la entrega. Con exito o un rechazo de negocio la clave se
-  /// descarta. El back responde 201 al confirmar: cualquier 2xx es exito.
-  Future<ConfirmDeliveryOutcome> confirmDelivery(
+  /// `GET /api/v3/orders/:id/delivery-code`: el código de 6 dígitos del pedido.
+  Future<DeliveryCodeOutcome> fetchDeliveryCode(
     String orderId,
-    String code,
     String token,
+  ) =>
+      _deliveryCodeRequest(
+        () => _apiClient.get(_deliveryCodePath(orderId), token),
+      );
+
+  /// `POST /api/v3/orders/:id/delivery-code/regenerate`: código nuevo (sólo con
+  /// el pedido en camino); los intentos del chofer vuelven a cero.
+  Future<DeliveryCodeOutcome> regenerateDeliveryCode(
+    String orderId,
+    String token,
+  ) =>
+      _deliveryCodeRequest(
+        () => _apiClient.post(
+          '${_deliveryCodePath(orderId)}/regenerate',
+          const <String, dynamic>{},
+          token,
+        ),
+      );
+
+  String _deliveryCodePath(String orderId) =>
+      '${AppConfig.apiV3Url}orders/$orderId/delivery-code';
+
+  Future<DeliveryCodeOutcome> _deliveryCodeRequest(
+    Future<Response> Function() send,
   ) async {
-    final intention = '$orderId|$code';
     try {
-      final response = await _apiClient.post(
-        'orders/$orderId/confirm-delivery',
-        {'code': code},
-        token,
-        {'Idempotency-Key': _deliveryKeys.keyFor(intention)},
-      );
+      final response = await send();
       final status = response.statusCode ?? 0;
+      final data = _toMap(response.data);
       if (status >= 200 && status < 300) {
-        _deliveryKeys.settle(intention, keep: false);
-        return const ConfirmDeliveryOutcome(ConfirmDeliveryResult.success);
+        final code = data?['deliveryCode']?.toString().trim();
+        if (data == null || code == null || code.isEmpty) {
+          return const DeliveryCodeOutcome(
+            DeliveryCodeResult.failed,
+            message: ApiErrorText.generic,
+          );
+        }
+        return DeliveryCodeOutcome(
+          DeliveryCodeResult.success,
+          info: DeliveryCodeInfo(
+            code: code,
+            attempts: _toInt(data['attempts']) ?? 0,
+            blocked: data['blocked'] == true,
+          ),
+        );
       }
-      _deliveryKeys.settle(intention,
-          keep: keepIdempotencyKey(status, response.data));
-      return ConfirmDeliveryOutcome(
-        ConfirmDeliveryResult.failed,
-        ApiErrorText.of(status, response.data),
-      );
+      return _deliveryCodeRejection(status, response.data);
     } on DioException catch (e) {
       final status = e.response?.statusCode;
-      final data = e.response?.data;
-      log('e in confirmDelivery: ${e.type} $status');
-      _deliveryKeys.settle(intention, keep: keepIdempotencyKey(status, data));
+      log('e in deliveryCode: ${e.type} $status');
       if (status == null) {
-        return const ConfirmDeliveryOutcome(
-          ConfirmDeliveryResult.networkError,
-          ApiErrorText.offline,
+        return const DeliveryCodeOutcome(
+          DeliveryCodeResult.networkError,
+          message: ApiErrorText.offline,
         );
       }
-      if (status == 400) {
-        final reason = data is Map ? data['code'] : null;
-        if (reason == 'DELIVERY_CODE_OTRO_PEDIDO') {
-          return const ConfirmDeliveryOutcome(
-            ConfirmDeliveryResult.otherOrder,
-            otherOrderText,
-          );
-        }
-        if (reason == 'DELIVERY_CODE_FORMATO') {
-          return const ConfirmDeliveryOutcome(
-            ConfirmDeliveryResult.malformedCode,
-            malformedCodeText,
-          );
-        }
-        return ConfirmDeliveryOutcome(
-          ConfirmDeliveryResult.invalidCode,
-          ApiErrorText.businessMessage(status, data) ?? _invalidCodeText,
-        );
-      }
-      if (status == 409 &&
-          data is Map &&
-          data['code'] == 'DELIVERY_CODE_BLOQUEADO') {
-        return const ConfirmDeliveryOutcome(
-          ConfirmDeliveryResult.blocked,
-          blockedText,
-        );
-      }
-      if (isIdempotencyConflict(status, data)) {
-        return const ConfirmDeliveryOutcome(
-          ConfirmDeliveryResult.failed,
-          'Ya recibimos tu confirmación. Revisá el estado del pedido.',
-        );
-      }
-      return ConfirmDeliveryOutcome(
-        status == 401
-            ? ConfirmDeliveryResult.sessionExpired
-            : ConfirmDeliveryResult.failed,
-        ApiErrorText.of(status, data),
-      );
+      return _deliveryCodeRejection(status, e.response?.data);
     } catch (e) {
-      log('e in confirmDelivery: ${e.runtimeType}');
-      _deliveryKeys.settle(intention, keep: true);
-      return const ConfirmDeliveryOutcome(
-        ConfirmDeliveryResult.failed,
-        ApiErrorText.generic,
+      log('e in deliveryCode: ${e.runtimeType}');
+      return const DeliveryCodeOutcome(
+        DeliveryCodeResult.failed,
+        message: ApiErrorText.generic,
       );
     }
   }
 
-  static const otherOrderText =
-      'Ese código es de otro de tus pedidos en camino. Escaneá el QR del repartidor que trae este pedido.';
-  static const blockedText =
-      'Demasiados intentos: pedile al chofer un código nuevo.';
-  static const malformedCodeText =
-      'No pudimos leer bien el código. Acercá el celular al QR y probá de nuevo.';
+  DeliveryCodeOutcome _deliveryCodeRejection(int status, dynamic data) {
+    if (status == 401) {
+      return DeliveryCodeOutcome(
+        DeliveryCodeResult.sessionExpired,
+        message: ApiErrorText.of(status, data),
+      );
+    }
+    if (status == 404 ||
+        (status == 409 &&
+            data is Map &&
+            data['code'] == 'ORDER_WITHOUT_DELIVERY_CODE')) {
+      return const DeliveryCodeOutcome(
+        DeliveryCodeResult.notAvailable,
+        message: notAvailableText,
+      );
+    }
+    return DeliveryCodeOutcome(
+      DeliveryCodeResult.failed,
+      message: ApiErrorText.of(status, data),
+    );
+  }
 
-  static const _invalidCodeText =
-      'El código no es válido o el pedido ya no está en camino.';
+  static const notAvailableText =
+      'Tu código de entrega se muestra cuando el pedido está aceptado o en camino.';
 
   /// Auth del handshake de Socket.IO: una función que pide el token en cada
   /// conexión (también en las reconexiones). El token de Firebase vence en una
@@ -382,6 +406,8 @@ class OrderTrackingService {
     // El chofer liberó el pedido: vuelve a buscarse repartidor (`pending`).
     _socket?.on('order:searching-driver', onOrderStatusUpdate);
     _socket?.on('order:arrived', onArrived);
+    _socket?.on('order:delivery-code-failed', onDeliveryCodeFailed);
+    _socket?.on('order:delivery-code-blocked', onDeliveryCodeBlocked);
     _socket?.on('order:express-degraded', onExpressDegraded);
     _socket?.on('order:updated', onOrderUpdated);
     _socket?.on('order:payment-approved', onPaymentApproved);
@@ -408,6 +434,8 @@ class OrderTrackingService {
     _socket?.off('order:cancelled');
     _socket?.off('order:searching-driver');
     _socket?.off('order:arrived');
+    _socket?.off('order:delivery-code-failed');
+    _socket?.off('order:delivery-code-blocked');
     _socket?.off('order:express-degraded');
     _socket?.off('order:updated');
     _socket?.off('order:payment-approved');
@@ -522,6 +550,23 @@ class OrderTrackingService {
   }
 
   @visibleForTesting
+  void onDeliveryCodeFailed(dynamic payload) {
+    final data = _toMap(payload);
+    if (data == null || !_isForTrackedOrder(data)) return;
+    _codeFailedController.add(DeliveryCodeFailure(
+      attempts: _toInt(data['attempts']) ?? 0,
+      remaining: _toInt(data['remaining']),
+    ));
+  }
+
+  @visibleForTesting
+  void onDeliveryCodeBlocked(dynamic payload) {
+    final data = _toMap(payload);
+    if (data == null || !_isForTrackedOrder(data)) return;
+    _codeBlockedController.add(null);
+  }
+
+  @visibleForTesting
   void onOrderStatusUpdate(dynamic payload) {
     final data = _toMap(payload);
     if (data == null) {
@@ -610,6 +655,12 @@ class OrderTrackingService {
         (key, value) => MapEntry(key.toString(), value),
       );
     }
+    return null;
+  }
+
+  int? _toInt(dynamic value) {
+    if (value is num) return value.toInt();
+    if (value is String) return int.tryParse(value);
     return null;
   }
 

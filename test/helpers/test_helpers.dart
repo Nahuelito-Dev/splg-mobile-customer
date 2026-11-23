@@ -88,8 +88,8 @@ void registerServices() {
   provideDummy<PasswordChangeResult>(PasswordChangeResult.ok);
   provideDummy<CancelResult>(const CancelResult.ok());
   provideDummy<QuoteOutcome>(const QuoteOutcome.failed('dummy'));
-  provideDummy<ConfirmDeliveryOutcome>(
-      const ConfirmDeliveryOutcome(ConfirmDeliveryResult.success));
+  provideDummy<DeliveryCodeOutcome>(
+      const DeliveryCodeOutcome(DeliveryCodeResult.failed));
   provideDummy<SignInOutcome>(SignInOutcome.ok);
   provideDummy<OrdersPage>(const OrdersPage(orders: [], total: 0, offset: 0));
   final dummyOrder = Order(

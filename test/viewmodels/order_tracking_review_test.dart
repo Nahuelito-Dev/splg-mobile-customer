@@ -38,6 +38,11 @@ void main() {
     when(tracking.orderStatusUpdates).thenAnswer((_) => statuses.stream);
     when(tracking.cancellationReasons).thenAnswer((_) => reasons.stream);
     when(tracking.arrivedUpdates).thenAnswer((_) => arrived.stream);
+    when(tracking.deliveryCodeFailures).thenAnswer((_) => const Stream.empty());
+    when(tracking.deliveryCodeBlocks).thenAnswer((_) => const Stream.empty());
+    when(tracking.fetchDeliveryCode('o1', 'tok')).thenAnswer((_) async =>
+        const DeliveryCodeOutcome(DeliveryCodeResult.success,
+            info: DeliveryCodeInfo(code: '482913')));
     when(tracking.driverLocationUpdates)
         .thenAnswer((_) => const Stream.empty());
     when(tracking.fetchDriverPhoto('o1', 'tok'))
@@ -81,7 +86,7 @@ void main() {
       await sondeo;
 
       expect(model.stage, TrackingStage.delivered);
-      expect(model.canConfirmDelivery, isFalse);
+      expect(model.showDeliveryCode, isFalse);
       model.dispose();
     });
 
@@ -340,7 +345,7 @@ void main() {
   });
 
   group('eventos del back', () {
-    test('order:arrived pasa a "llegando" sin perder el QR', () async {
+    test('order:arrived pasa a "llegando" sin perder el código', () async {
       server = {'status': 'out_for_delivery'};
       final model = vm();
       await model.initialize();
@@ -350,7 +355,7 @@ void main() {
       await pump();
 
       expect(model.stage, TrackingStage.arriving);
-      expect(model.canConfirmDelivery, isTrue);
+      expect(model.showDeliveryCode, isTrue);
       model.dispose();
     });
 

@@ -11,185 +11,82 @@ void main() {
 
   setUp(() => service = OrderTrackingService());
 
-  group('confirmDelivery', () {
-    test('el 201 con el que responde el back es éxito', () async {
-      final log = fakeHttp((_) => const FakeReply(201, {'id': 'o1'}));
-
-      final outcome = await service.confirmDelivery('o1', 'ABC123', 'tok');
-
-      expect(outcome.result, ConfirmDeliveryResult.success);
-      expect(log.single.method, 'POST');
-      expect(log.single.path, 'orders/o1/confirm-delivery');
-      expect(log.single.body, {'code': 'ABC123'});
-      expect(log.single.headers['Idempotency-Key'], isNotEmpty);
-    });
-
-    test('un 200 también es éxito', () async {
-      fakeHttp((_) => const FakeReply(200, {'id': 'o1'}));
-      final outcome = await service.confirmDelivery('o1', 'ABC123', 'tok');
-      expect(outcome.result, ConfirmDeliveryResult.success);
-    });
-
-    test('un 400 de negocio es código inválido y trae el mensaje del back',
-        () async {
-      fakeHttp((_) => const FakeReply(400, {
-            'statusCode': 400,
-            'message': 'Código de entrega inválido',
+  group('código de entrega (v3)', () {
+    test('GET trae el código, los intentos y el bloqueo', () async {
+      final log = fakeHttp((_) => const FakeReply(200, {
+            'orderId': 'o1',
+            'deliveryCode': '482913',
+            'attempts': 2,
+            'blocked': false,
           }));
 
-      final outcome = await service.confirmDelivery('o1', 'MAL', 'tok');
+      final out = await service.fetchDeliveryCode('o1', 'tok');
 
-      expect(outcome.result, ConfirmDeliveryResult.invalidCode);
-      expect(outcome.message, 'Código de entrega inválido');
+      expect(out.isSuccess, isTrue);
+      expect(out.info!.code, '482913');
+      expect(out.info!.attempts, 2);
+      expect(out.info!.blocked, isFalse);
+      expect(log.single.method, 'GET');
+      expect(log.single.path, endsWith('/api/v3/orders/o1/delivery-code'));
     });
 
-    test('un 400 con code de otro pedido es otherOrder', () async {
-      fakeHttp((_) => const FakeReply(400, {
-            'statusCode': 400,
-            'message': 'Ese código es de otro de tus pedidos en camino',
-            'code': 'DELIVERY_CODE_OTRO_PEDIDO',
-          }));
-
-      final outcome = await service.confirmDelivery('o1', '0123456789', 'tok');
-
-      expect(outcome.result, ConfirmDeliveryResult.otherOrder);
-      expect(outcome.message, OrderTrackingService.otherOrderText);
-    });
-
-    test('un 409 con DELIVERY_CODE_BLOQUEADO es blocked, no un error genérico',
+    test('un 409 ORDER_WITHOUT_DELIVERY_CODE es "sin código", no un error',
         () async {
       fakeHttp((_) => const FakeReply(409, {
-            'statusCode': 409,
-            'message': 'Demasiados intentos: pedile al chofer un código nuevo',
-            'code': 'DELIVERY_CODE_BLOQUEADO',
+            'code': 'ORDER_WITHOUT_DELIVERY_CODE',
+            'message': 'El pedido no tiene código',
           }));
 
-      final outcome = await service.confirmDelivery('o1', '482913', 'tok');
+      final out = await service.fetchDeliveryCode('o1', 'tok');
 
-      expect(outcome.result, ConfirmDeliveryResult.blocked);
-      expect(outcome.message, OrderTrackingService.blockedText);
+      expect(out.result, DeliveryCodeResult.notAvailable);
+      expect(out.info, isNull);
+      expect(out.message, OrderTrackingService.notAvailableText);
     });
 
-    test('un 400 con code de formato es malformedCode', () async {
-      fakeHttp((_) => const FakeReply(400, {
-            'statusCode': 400,
-            'message': 'x',
-            'code': 'DELIVERY_CODE_FORMATO',
-          }));
-
-      final outcome = await service.confirmDelivery('o1', 'MAL', 'tok');
-
-      expect(outcome.result, ConfirmDeliveryResult.malformedCode);
-      expect(outcome.message, OrderTrackingService.malformedCodeText);
-    });
-
-    test('un 400 con code incorrecto sigue siendo invalidCode', () async {
-      fakeHttp((_) => const FakeReply(400, {
-            'statusCode': 400,
-            'message': 'Código de entrega inválido',
-            'code': 'DELIVERY_CODE_INCORRECTO',
-          }));
-
-      final outcome = await service.confirmDelivery('o1', 'FFFFFFFFFF', 'tok');
-
-      expect(outcome.result, ConfirmDeliveryResult.invalidCode);
-      expect(outcome.message, 'Código de entrega inválido');
-    });
-
-    test('un 400 con mensaje técnico usa el texto propio', () async {
-      fakeHttp((_) => const FakeReply(400, {'message': 'Bad Request'}));
-
-      final outcome = await service.confirmDelivery('o1', 'MAL', 'tok');
-
-      expect(outcome.result, ConfirmDeliveryResult.invalidCode);
-      expect(outcome.message, contains('código'));
-    });
-
-    test('sin respuesta es error de red, no código inválido', () async {
+    test('sin red, sesión vencida y 5xx se distinguen', () async {
       fakeHttp((_) => const FakeReply.networkError());
-
-      final outcome = await service.confirmDelivery('o1', 'ABC123', 'tok');
-
-      expect(outcome.result, ConfirmDeliveryResult.networkError);
-      expect(outcome.message, contains('conexión'));
+      expect((await service.fetchDeliveryCode('o1', 'tok')).result,
+          DeliveryCodeResult.networkError);
+      fakeHttp((_) => const FakeReply(401, {'message': 'x'}));
+      expect((await service.fetchDeliveryCode('o1', 'tok')).result,
+          DeliveryCodeResult.sessionExpired);
+      fakeHttp((_) => const FakeReply(500, {'message': 'x'}));
+      expect((await service.fetchDeliveryCode('o1', 'tok')).result,
+          DeliveryCodeResult.failed);
     });
 
-    test('un 401 es sesión vencida', () async {
-      fakeHttp((_) => const FakeReply(401, {'message': 'Unauthorized'}));
-
-      final outcome = await service.confirmDelivery('o1', 'ABC123', 'tok');
-
-      expect(outcome.result, ConfirmDeliveryResult.sessionExpired);
+    test('un 200 sin código no se toma por éxito', () async {
+      fakeHttp((_) => const FakeReply(200, {'orderId': 'o1'}));
+      final out = await service.fetchDeliveryCode('o1', 'tok');
+      expect(out.result, DeliveryCodeResult.failed);
     });
 
-    test('un 500 es una falla, no código inválido', () async {
-      fakeHttp((_) => const FakeReply(500, {'message': 'Internal'}));
+    test('regenerar hace POST y devuelve el código nuevo', () async {
+      final log = fakeHttp((_) => const FakeReply(201, {
+            'orderId': 'o1',
+            'deliveryCode': '111222',
+            'attempts': 0,
+            'blocked': false,
+          }));
 
-      final outcome = await service.confirmDelivery('o1', 'ABC123', 'tok');
+      final out = await service.regenerateDeliveryCode('o1', 'tok');
 
-      expect(outcome.result, ConfirmDeliveryResult.failed);
+      expect(out.isSuccess, isTrue);
+      expect(out.info!.code, '111222');
+      expect(log.single.method, 'POST');
+      expect(log.single.path,
+          endsWith('/api/v3/orders/o1/delivery-code/regenerate'));
     });
-  });
 
-  group('confirmDelivery - Idempotency-Key', () {
-    Future<List<Object?>> intentos(
-        List<FakeReply> respuestas, List<String> codigos) async {
-      var i = 0;
-      final log = fakeHttp((_) => respuestas[i++]);
-      for (final code in codigos) {
-        await service.confirmDelivery('o1', code, 'tok');
-      }
-      return log.map((r) => r.headers['Idempotency-Key']).toList();
-    }
-
-    test('sin respuesta, 5xx, 429, 409 en curso y 422 reusan la clave',
+    test('regenerar con el pedido fuera de en camino (409) no hay código',
         () async {
-      final claves = await intentos([
-        const FakeReply.networkError(),
-        const FakeReply(500, {'message': 'x'}),
-        const FakeReply(429, {'message': 'x'}),
-        const FakeReply(
-            409, {'message': 'Request en curso con la misma Idempotency-Key'}),
-        const FakeReply(422, {
-          'message': 'Esa clave de idempotencia ya se usó con otros datos.'
-        }),
-        const FakeReply(201, {'id': 'o1'}),
-      ], List.filled(6, 'ABC123'));
-
-      expect(claves.toSet(), hasLength(1));
-    });
-
-    test('tras el éxito o un 400 de negocio, el próximo intento usa otra',
-        () async {
-      final claves = await intentos([
-        const FakeReply(400, {'message': 'Código de entrega inválido'}),
-        const FakeReply(201, {'id': 'o1'}),
-        const FakeReply(201, {'id': 'o1'}),
-      ], List.filled(3, 'ABC123'));
-
-      expect(claves.toSet(), hasLength(3));
-    });
-
-    test('otro código es otra intención', () async {
-      final claves = await intentos([
-        const FakeReply.networkError(),
-        const FakeReply.networkError(),
-      ], [
-        'AAA111',
-        'BBB222'
-      ]);
-
-      expect(claves.toSet(), hasLength(2));
-    });
-
-    test('el 422 de clave ya usada se explica sin culpar al código', () async {
-      fakeHttp((_) => const FakeReply(422,
-          {'message': 'Esa clave de idempotencia ya se usó con otros datos.'}));
-
-      final outcome = await service.confirmDelivery('o1', 'ABC123', 'tok');
-
-      expect(outcome.result, ConfirmDeliveryResult.failed);
-      expect(outcome.message, contains('Ya recibimos'));
+      fakeHttp((_) => const FakeReply(409, {
+            'code': 'ORDER_WITHOUT_DELIVERY_CODE',
+            'message': 'x',
+          }));
+      final out = await service.regenerateDeliveryCode('o1', 'tok');
+      expect(out.result, DeliveryCodeResult.notAvailable);
     });
   });
 
@@ -262,6 +159,28 @@ void main() {
       await Future<void>.delayed(Duration.zero);
 
       expect(out, ['pending']);
+    });
+
+    test('order:delivery-code-failed trae intentos y los que quedan', () async {
+      final out = <DeliveryCodeFailure>[];
+      service.deliveryCodeFailures.listen(out.add);
+
+      service.onDeliveryCodeFailed(
+          {'orderId': 'o1', 'attempts': 2, 'remaining': 3});
+      await Future<void>.delayed(Duration.zero);
+
+      expect(out.single.attempts, 2);
+      expect(out.single.remaining, 3);
+    });
+
+    test('order:delivery-code-blocked avisa el bloqueo', () async {
+      var bloqueos = 0;
+      service.deliveryCodeBlocks.listen((_) => bloqueos++);
+
+      service.onDeliveryCodeBlocked({'orderId': 'o1'});
+      await Future<void>.delayed(Duration.zero);
+
+      expect(bloqueos, 1);
     });
 
     test('order:arrived avisa que el repartidor llegó', () async {

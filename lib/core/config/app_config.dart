@@ -40,6 +40,10 @@ class AppConfig {
   /// la app sigue en la v1.
   static String get apiV2Url => '$apiBaseUrl/api/v2/';
 
+  /// URL completa de la API v3 (`/api/v3/`): código de entrega que ve el
+  /// cliente.
+  static String get apiV3Url => '$apiBaseUrl/api/v3/';
+
   /// Namespace de Socket.IO del gateway de clientes (misma base que la API,
   /// sin `/api`).
   static String get customersNamespace => '$apiBaseUrl/customers';

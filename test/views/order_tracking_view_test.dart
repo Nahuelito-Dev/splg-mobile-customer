@@ -34,6 +34,11 @@ void main() {
     when(tracking.fetchDriverPhoto('o1', 'tok'))
         .thenAnswer((_) async => const DriverPhotoLookup());
     when(tracking.fetchOrderById('o1', 'tok')).thenAnswer((_) async => server);
+    when(tracking.deliveryCodeFailures).thenAnswer((_) => const Stream.empty());
+    when(tracking.deliveryCodeBlocks).thenAnswer((_) => const Stream.empty());
+    when(tracking.fetchDeliveryCode('o1', 'tok')).thenAnswer((_) async =>
+        const DeliveryCodeOutcome(DeliveryCodeResult.success,
+            info: DeliveryCodeInfo(code: '482913')));
     OrderTrackingView.debugMapBuilder =
         (_, __) => const ColoredBox(color: Colors.black12);
     OrderTrackingView.debugViewModelFactory = (id) => OrderTrackingViewModel(
@@ -95,7 +100,8 @@ void main() {
     expect(find.byKey(const Key('tracking-rate')), findsNothing);
   });
 
-  testWidgets('en camino: datos del repartidor, patente y QR', (t) async {
+  testWidgets('en camino: datos del repartidor, patente y código de entrega',
+      (t) async {
     await abrir(t, {
       'status': 'on_the_way',
       'driver': {
@@ -113,7 +119,11 @@ void main() {
     expect(find.text('AB123CD'), findsOneWidget);
     expect(find.text('Toyota Hilux'), findsOneWidget);
     expect(find.text('4.8'), findsOneWidget);
-    expect(find.byKey(const Key('tracking-confirm-qr')), findsOneWidget);
+    expect(
+        find.byKey(const Key('tracking-delivery-code-card')), findsOneWidget);
+    expect(find.text('482 913'), findsOneWidget);
+    expect(find.byKey(const Key('tracking-confirm-qr')), findsNothing);
+    expect(find.byKey(const Key('tracking-confirm-code')), findsNothing);
     expect(find.byKey(const Key('tracking-cancel')), findsNothing);
     final call = t.widget<SplgButton>(find.byKey(const Key('tracking-call')));
     expect(call.onPressed, isNotNull);

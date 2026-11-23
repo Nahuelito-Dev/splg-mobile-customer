@@ -20,7 +20,6 @@ import 'package:splg_lib/network/api_error_text.dart';
 import 'package:splg_customer/domain/cylinder_recovery.dart';
 import 'package:splg_customer/services/customer_service.dart';
 import 'package:splg_customer/services/cylinder_recovery_service.dart';
-import 'package:splg_customer/services/history_service.dart';
 import 'package:splg_customer/services/mercado_pago_checkout_service.dart';
 import 'package:splg_customer/domain/payment_outcome.dart';
 import 'package:splg_customer/domain/order_payments.dart';
@@ -80,7 +79,6 @@ class OrderTrackingViewModel extends BaseViewModel
   final _customerService = locator<CustomerService>();
   final _mercadoPago = locator<MercadoPagoCheckoutService>();
   StreamSubscription<PaymentReturn>? _paymentReturnSubscription;
-  final _historyService = locator<HistoryService>();
   final _dialogService = locator<DialogService>();
   final _bottomSheetService = locator<BottomSheetService>();
   final _navigationService = locator<NavigationService>();
@@ -174,6 +172,8 @@ class OrderTrackingViewModel extends BaseViewModel
   StreamSubscription<String>? _cancellationSubscription;
   StreamSubscription<String>? _cancelledBySubscription;
   StreamSubscription<void>? _arrivedSubscription;
+  StreamSubscription<DeliveryCodeFailure>? _codeFailedSubscription;
+  StreamSubscription<void>? _codeBlockedSubscription;
   StreamSubscription<void>? _expressDegradedSubscription;
   StreamSubscription<void>? _orderChangedSubscription;
   StreamSubscription<OrderLiveEvent>? _liveSubscription;
@@ -452,11 +452,121 @@ class OrderTrackingViewModel extends BaseViewModel
   bool get canCancelOrder => _status == 'pending';
   bool get showArrivingBanner => stage == TrackingStage.arriving;
 
-  /// El chofer solo genera el QR de entrega una vez que el pedido esta
-  /// `on_the_way` (mapeado internamente a `out_for_delivery`). Se chequea el
-  /// status normalizado en vez de `stage`, porque `stage` ya devuelve
-  /// `arriving` por cercania GPS aunque el status siga siendo el mismo.
-  bool get canConfirmDelivery => _status == 'out_for_delivery';
+  /// El cliente ve su código de entrega mientras el pedido está aceptado o en
+  /// camino (`on_the_way` llega normalizado como `out_for_delivery`). Se lo dice
+  /// al chofer cuando llega: el cliente nunca confirma la entrega por su cuenta.
+  bool get showDeliveryCode =>
+      _status == 'accepted' || _status == 'out_for_delivery';
+
+  DeliveryCodeInfo? _deliveryCode;
+  String? _deliveryCodeStatus;
+  bool _loadingDeliveryCode = false;
+  bool _regeneratingCode = false;
+  String? _deliveryCodeError;
+  String? _wrongCodeNotice;
+  bool _codeBlocked = false;
+
+  /// Los 6 dígitos tal como los mandó el back (null mientras no se cargó).
+  String? get deliveryCode => _deliveryCode?.code;
+
+  bool get loadingDeliveryCode => _loadingDeliveryCode;
+  bool get regeneratingDeliveryCode => _regeneratingCode;
+
+  /// No se pudo traer o regenerar el código (texto del back o de la red).
+  String? get deliveryCodeError => _deliveryCodeError;
+
+  /// «El chofer ingresó un código incorrecto (te quedan N intentos)».
+  String? get wrongCodeNotice => _wrongCodeNotice;
+
+  /// El chofer agotó los intentos: se ofrece «Generar otro código».
+  bool get deliveryCodeBlocked => _codeBlocked;
+
+  /// Texto del aviso por un código mal ingresado.
+  static String wrongCodeText(int? remaining) {
+    final base = 'El chofer ingresó un código incorrecto';
+    if (remaining == null) return '$base.';
+    final noun = remaining == 1 ? 'intento' : 'intentos';
+    final verb = remaining == 1 ? 'te queda' : 'te quedan';
+    return '$base ($verb $remaining $noun).';
+  }
+
+  /// `GET /api/v3/orders/:id/delivery-code`. Se pide al aceptarse el pedido y
+  /// otra vez al pasar a en camino (el back puede haberlo regenerado).
+  Future<void> loadDeliveryCode() async {
+    if (_loadingDeliveryCode || _closed || !showDeliveryCode) return;
+    _loadingDeliveryCode = true;
+    _deliveryCodeError = null;
+    final forStatus = _status;
+    rebuildUi();
+    try {
+      final token = await _customerService.token;
+      if (token == null || token.isEmpty) {
+        _deliveryCodeError = ApiErrorText.generic;
+        return;
+      }
+      final outcome = await _trackingService.fetchDeliveryCode(orderId, token);
+      if (_closed) return;
+      _applyDeliveryCode(outcome, forStatus);
+    } catch (e) {
+      log('e in loadDeliveryCode: ${e.runtimeType}');
+      _deliveryCodeError = ApiErrorText.generic;
+    } finally {
+      _loadingDeliveryCode = false;
+      if (!_closed) rebuildUi();
+    }
+  }
+
+  /// «Generar otro código» tras el bloqueo: `POST .../delivery-code/regenerate`.
+  Future<void> regenerateDeliveryCode() async {
+    if (_regeneratingCode || _closed) return;
+    _regeneratingCode = true;
+    _deliveryCodeError = null;
+    rebuildUi();
+    try {
+      final token = await _customerService.token;
+      if (token == null || token.isEmpty) {
+        _deliveryCodeError = ApiErrorText.generic;
+        return;
+      }
+      final outcome =
+          await _trackingService.regenerateDeliveryCode(orderId, token);
+      if (_closed) return;
+      _applyDeliveryCode(outcome, _status);
+    } catch (e) {
+      log('e in regenerateDeliveryCode: ${e.runtimeType}');
+      _deliveryCodeError = ApiErrorText.generic;
+    } finally {
+      _regeneratingCode = false;
+      if (!_closed) rebuildUi();
+    }
+  }
+
+  void _applyDeliveryCode(DeliveryCodeOutcome outcome, String forStatus) {
+    final info = outcome.info;
+    if (outcome.isSuccess && info != null) {
+      _deliveryCode = info;
+      _deliveryCodeStatus = forStatus;
+      _codeBlocked = info.blocked;
+      _wrongCodeNotice = null;
+      _deliveryCodeError = null;
+      return;
+    }
+    _deliveryCodeError = outcome.message ?? ApiErrorText.generic;
+  }
+
+  /// Mantiene el código al día con el estado: lo pide al entrar en aceptado o
+  /// en camino, y lo suelta cuando el pedido deja de tenerlo.
+  void _syncDeliveryCode() {
+    if (!showDeliveryCode) {
+      _deliveryCode = null;
+      _deliveryCodeStatus = null;
+      _deliveryCodeError = null;
+      _wrongCodeNotice = null;
+      _codeBlocked = false;
+      return;
+    }
+    if (_deliveryCodeStatus != _status) unawaited(loadDeliveryCode());
+  }
 
   String get compactOrderDetail {
     if (_order == null || _order!.items.isEmpty) {
@@ -528,6 +638,7 @@ class OrderTrackingViewModel extends BaseViewModel
       return;
     }
     if (isFinished) _finish();
+    _syncDeliveryCode();
     await _startRealtimeTracking();
     if (_closed) return;
     unawaited(_loadVehicleIcon());
@@ -714,49 +825,6 @@ class OrderTrackingViewModel extends BaseViewModel
     }
   }
 
-  /// Abre la camara para escanear el QR que muestra el chofer al llegar. La
-  /// confirmacion contra el backend (y sus dialogs de exito/error) se hacen
-  /// dentro de QrScanView; aca solo reaccionamos si volvio confirmada.
-  Future<void> confirmDeliveryByScan() async {
-    final delivered = await _navigationService.navigateToQrScanView(
-      orderId: orderId,
-    );
-    if (delivered != true) {
-      return;
-    }
-    await _finishDelivered();
-  }
-
-  /// Alternativa al escáner: el cliente tipea el código que muestra el chofer.
-  /// La hoja confirma contra el backend y muestra ahí sus rechazos.
-  Future<void> confirmDeliveryByCode() async {
-    final response = await _bottomSheetService.showCustomSheet(
-      variant: BottomSheetType.deliveryCode,
-      isScrollControlled: true,
-      data: {'orderId': orderId},
-    );
-    if (response?.confirmed != true || _closed) return;
-    await _dialogService.showDialog(
-      title: '¡Entrega confirmada!',
-      description: 'Gracias por tu compra.',
-    );
-    await _finishDelivered();
-  }
-
-  Future<void> _finishDelivered() async {
-    // El pedido ya quedo `delivered` en el backend: refrescamos el historial
-    // (para que Home/History lo muestren al toque) y cerramos el tracking,
-    // que no tiene mas nada que seguir.
-    await _historyService.tryRefreshHistory();
-    _trackingService.disconnect();
-
-    // Momento de mayor señal para calificar al chofer (CU-025). El cliente
-    // puede omitir; el sheet maneja el envío y sus errores internamente.
-    await rateDriver();
-
-    _navigationService.back();
-  }
-
   /// Ofrece calificar al chofer tras la entrega. `POST /ratings` requiere que
   /// el pedido esté `delivered`.
   Future<void> rateDriver() async {
@@ -914,6 +982,8 @@ class OrderTrackingViewModel extends BaseViewModel
     _cancellationSubscription?.cancel();
     _cancelledBySubscription?.cancel();
     _arrivedSubscription?.cancel();
+    _codeFailedSubscription?.cancel();
+    _codeBlockedSubscription?.cancel();
     _expressDegradedSubscription?.cancel();
     _orderChangedSubscription?.cancel();
 
@@ -967,6 +1037,20 @@ class OrderTrackingViewModel extends BaseViewModel
       rebuildUi();
     });
 
+    _codeFailedSubscription =
+        _trackingService.deliveryCodeFailures.listen((failure) {
+      if (_closed) return;
+      _wrongCodeNotice = wrongCodeText(failure.remaining);
+      rebuildUi();
+    });
+
+    _codeBlockedSubscription = _trackingService.deliveryCodeBlocks.listen((_) {
+      if (_closed) return;
+      _codeBlocked = true;
+      _wrongCodeNotice = null;
+      rebuildUi();
+    });
+
     _orderStatusSubscription = _trackingService.orderStatusUpdates.listen(
       (status) {
         _eventVersion++;
@@ -995,6 +1079,7 @@ class OrderTrackingViewModel extends BaseViewModel
   void _afterStatusChange({bool photo = true}) {
     if (_closed) return;
     if (_status != 'out_for_delivery') _arrived = false;
+    _syncDeliveryCode();
     // Sin repartidor (se buscaba o lo liberó): no quedan sus datos.
     if (_status == 'pending' || _status == 'reserved') _clearDriver();
     if (_hasDriverAssigned) {
@@ -1457,6 +1542,8 @@ class OrderTrackingViewModel extends BaseViewModel
     _cancellationSubscription?.cancel();
     _cancelledBySubscription?.cancel();
     _arrivedSubscription?.cancel();
+    _codeFailedSubscription?.cancel();
+    _codeBlockedSubscription?.cancel();
     _expressDegradedSubscription?.cancel();
     _orderChangedSubscription?.cancel();
     _liveSubscription?.cancel();

@@ -13,7 +13,6 @@ const _migradas = [
   'lib/ui/widgets/photo_source_sheet.dart',
   'lib/ui/views/profile/profile_view.dart',
   'lib/ui/views/claim_detail/claim_detail_view.dart',
-  'lib/ui/views/qr_scan/qr_scan_view.dart',
   'lib/ui/views/order_tracking/order_tracking_view.dart',
 ];
 

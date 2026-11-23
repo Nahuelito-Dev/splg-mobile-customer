@@ -36,7 +36,7 @@ class _Prompter implements PermissionPrompter {
 }
 
 void main() {
-  test('el texto de la cámara depende del uso: QR o foto', () async {
+  test('la cámara se explica siempre por la foto, no por un QR', () async {
     final prompter = _Prompter();
     final perms = AppPermissions(gateway: _Gateway(), prompter: prompter);
 
@@ -44,9 +44,9 @@ void main() {
     await perms.ensureCameraForPhoto();
 
     expect(prompter.rationales, hasLength(2));
-    expect(prompter.rationales[0], contains('código QR'));
-    expect(prompter.rationales[0], isNot(contains('foto')));
-    expect(prompter.rationales[1], contains('foto'));
-    expect(prompter.rationales[1], isNot(contains('QR')));
+    for (final r in prompter.rationales) {
+      expect(r, contains('foto'));
+      expect(r, isNot(contains('QR')));
+    }
   });
 }

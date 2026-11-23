@@ -229,9 +229,9 @@ class _FakeDriverPhotoLookup_14 extends _i1.SmartFake
         );
 }
 
-class _FakeConfirmDeliveryOutcome_15 extends _i1.SmartFake
-    implements _i16.ConfirmDeliveryOutcome {
-  _FakeConfirmDeliveryOutcome_15(
+class _FakeDeliveryCodeOutcome_15 extends _i1.SmartFake
+    implements _i16.DeliveryCodeOutcome {
+  _FakeDeliveryCodeOutcome_15(
     Object parent,
     Invocation parentInvocation,
   ) : super(
@@ -2618,6 +2618,21 @@ class MockOrderTrackingService extends _i1.Mock
       ) as _i20.Stream<void>);
 
   @override
+  _i20.Stream<_i16.DeliveryCodeFailure> get deliveryCodeFailures =>
+      (super.noSuchMethod(
+        Invocation.getter(#deliveryCodeFailures),
+        returnValue: _i20.Stream<_i16.DeliveryCodeFailure>.empty(),
+        returnValueForMissingStub: _i20.Stream<_i16.DeliveryCodeFailure>.empty(),
+      ) as _i20.Stream<_i16.DeliveryCodeFailure>);
+
+  @override
+  _i20.Stream<void> get deliveryCodeBlocks => (super.noSuchMethod(
+        Invocation.getter(#deliveryCodeBlocks),
+        returnValue: _i20.Stream<void>.empty(),
+        returnValueForMissingStub: _i20.Stream<void>.empty(),
+      ) as _i20.Stream<void>);
+
+  @override
   _i20.Stream<void> get expressDegradedUpdates => (super.noSuchMethod(
         Invocation.getter(#expressDegradedUpdates),
         returnValue: _i20.Stream<void>.empty(),
@@ -2693,46 +2708,80 @@ class MockOrderTrackingService extends _i1.Mock
       ) as _i20.Future<Map<String, dynamic>?>);
 
   @override
-  _i20.Future<_i16.ConfirmDeliveryOutcome> confirmDelivery(
+  _i20.Future<_i16.DeliveryCodeOutcome> fetchDeliveryCode(
     String? orderId,
-    String? code,
     String? token,
   ) =>
       (super.noSuchMethod(
         Invocation.method(
-          #confirmDelivery,
+          #fetchDeliveryCode,
           [
             orderId,
-            code,
             token,
           ],
         ),
-        returnValue: _i20.Future<_i16.ConfirmDeliveryOutcome>.value(
-            _FakeConfirmDeliveryOutcome_15(
+        returnValue: _i20.Future<_i16.DeliveryCodeOutcome>.value(
+            _FakeDeliveryCodeOutcome_15(
           this,
           Invocation.method(
-            #confirmDelivery,
+            #fetchDeliveryCode,
             [
               orderId,
-              code,
               token,
             ],
           ),
         )),
         returnValueForMissingStub:
-            _i20.Future<_i16.ConfirmDeliveryOutcome>.value(
-                _FakeConfirmDeliveryOutcome_15(
+            _i20.Future<_i16.DeliveryCodeOutcome>.value(
+                _FakeDeliveryCodeOutcome_15(
           this,
           Invocation.method(
-            #confirmDelivery,
+            #fetchDeliveryCode,
             [
               orderId,
-              code,
               token,
             ],
           ),
         )),
-      ) as _i20.Future<_i16.ConfirmDeliveryOutcome>);
+      ) as _i20.Future<_i16.DeliveryCodeOutcome>);
+
+  @override
+  _i20.Future<_i16.DeliveryCodeOutcome> regenerateDeliveryCode(
+    String? orderId,
+    String? token,
+  ) =>
+      (super.noSuchMethod(
+        Invocation.method(
+          #regenerateDeliveryCode,
+          [
+            orderId,
+            token,
+          ],
+        ),
+        returnValue: _i20.Future<_i16.DeliveryCodeOutcome>.value(
+            _FakeDeliveryCodeOutcome_15(
+          this,
+          Invocation.method(
+            #regenerateDeliveryCode,
+            [
+              orderId,
+              token,
+            ],
+          ),
+        )),
+        returnValueForMissingStub:
+            _i20.Future<_i16.DeliveryCodeOutcome>.value(
+                _FakeDeliveryCodeOutcome_15(
+          this,
+          Invocation.method(
+            #regenerateDeliveryCode,
+            [
+              orderId,
+              token,
+            ],
+          ),
+        )),
+      ) as _i20.Future<_i16.DeliveryCodeOutcome>);
 
   @override
   void subscribeToOrder({
