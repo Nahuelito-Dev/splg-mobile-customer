@@ -597,7 +597,8 @@ void main() {
       expect(find.text('\$1.580'), findsOneWidget);
     });
 
-    phoneTest('detalle por transferencia: muestra el monto exacto a transferir',
+    phoneTest(
+        'pedido viejo por transferencia: se ve el recargo y no hay cómo pagarlo',
         (t) async {
       when(history.fetchOrderDetail('o1')).thenAnswer((_) async => OrderDetail(
           order(total: 19350, paymentMethod: PaymentMethod.online),
@@ -610,12 +611,9 @@ void main() {
       await t.pumpWidget(app(const OrderDetailView(orderId: 'o1')));
       await settle(t);
       expect(find.text('Recargo por transferencia (7,5 %)'), findsOneWidget);
-      expect(find.byKey(const Key('transfer-amount')), findsOneWidget);
-      expect(
-          find.descendant(
-              of: find.byKey(const Key('transfer-amount')),
-              matching: find.text('\$19.350')),
-          findsOneWidget);
+      expect(find.byKey(const Key('transfer-amount')), findsNothing);
+      expect(find.textContaining('CBU'), findsNothing);
+      expect(find.textContaining('comprobante'), findsNothing);
     });
 
     phoneTest('detalle sin recargos no muestra renglones de más', (t) async {

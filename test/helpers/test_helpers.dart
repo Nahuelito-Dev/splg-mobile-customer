@@ -6,8 +6,6 @@ import 'package:splg_customer/app/app.locator.dart';
 import 'package:stacked_services/stacked_services.dart';
 import 'package:splg_customer/services/history_service.dart';
 import 'package:splg_customer/services/order_document_service.dart';
-import 'package:splg_customer/services/transfer_receipt_service.dart';
-import 'fake_transfer_receipt_service.dart';
 import 'fake_mercado_pago_checkout_service.dart';
 import 'package:splg_customer/services/mercado_pago_checkout_service.dart';
 import 'fake_m3_m5_services.dart';
@@ -122,7 +120,6 @@ void registerServices() {
   getAndRegisterPhotoService();
   getAndRegisterProfilePhotoService();
   getAndRegisterOrderDocumentService();
-  getAndRegisterTransferReceiptService();
   getAndRegisterMercadoPagoCheckoutService();
   getAndRegisterRepurchaseService();
   getAndRegisterCylinderRecoveryService();
@@ -162,13 +159,6 @@ FakeMercadoPagoCheckoutService getAndRegisterMercadoPagoCheckoutService() {
   _removeRegistrationIfExists<MercadoPagoCheckoutService>();
   final service = FakeMercadoPagoCheckoutService();
   locator.registerSingleton<MercadoPagoCheckoutService>(service);
-  return service;
-}
-
-FakeTransferReceiptService getAndRegisterTransferReceiptService() {
-  _removeRegistrationIfExists<TransferReceiptService>();
-  final service = FakeTransferReceiptService();
-  locator.registerSingleton<TransferReceiptService>(service);
   return service;
 }
 

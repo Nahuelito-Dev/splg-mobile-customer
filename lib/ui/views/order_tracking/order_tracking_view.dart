@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:splg_customer/ui/views/order_detail/widgets/transfer_card.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:splg_lib/splg_lib.dart';
 import 'package:stacked/stacked.dart';
@@ -329,10 +328,6 @@ class _ActiveContent extends StatelessWidget {
                     onRetry: model.loadDeliveryCode,
                     onRegenerate: model.regenerateDeliveryCode,
                   ),
-                ],
-                if (model.showTransferCard) ...[
-                  const SizedBox(height: 16),
-                  TransferCard(model: model),
                 ],
                 const SizedBox(height: 12),
                 Text(model.compactOrderDetail, style: type.body),

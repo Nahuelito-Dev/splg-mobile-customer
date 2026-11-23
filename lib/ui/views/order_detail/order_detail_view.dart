@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:splg_lib/splg_lib.dart';
 import 'package:stacked/stacked.dart';
 
-import 'package:splg_customer/ui/views/order_detail/widgets/transfer_card.dart';
 import 'package:splg_customer/ui/widgets/app_info.dart';
 
 import 'package:splg_customer/services/order_document_service.dart';
@@ -146,7 +145,6 @@ class OrderDetailView extends StackedView<OrderDetailViewModel> {
                               style: type.caption),
                         ),
                     ],
-                    if (model.showTransferCard) TransferCard(model: model),
                     AppInfoSection(
                       icon: SplgIcons.cart,
                       title: 'Tu pedido',

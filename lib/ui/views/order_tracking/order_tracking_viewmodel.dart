@@ -13,7 +13,6 @@ import 'package:splg_customer/core/network/api_result.dart' show LoadFailure;
 import 'package:splg_customer/data/mappers/order_api_mapper.dart';
 import 'package:splg_customer/ui/common/formatters.dart';
 import 'package:splg_customer/ui/common/live_notice.dart';
-import 'package:splg_customer/ui/common/transfer_payment.dart';
 import 'package:splg_customer/domain/signed_url.dart';
 import 'package:splg_customer/ui/views/order_tracking/order_driver_reader.dart';
 import 'package:splg_lib/network/api_error_text.dart';
@@ -22,7 +21,6 @@ import 'package:splg_customer/services/customer_service.dart';
 import 'package:splg_customer/services/cylinder_recovery_service.dart';
 import 'package:splg_customer/services/mercado_pago_checkout_service.dart';
 import 'package:splg_customer/domain/payment_outcome.dart';
-import 'package:splg_customer/domain/order_payments.dart';
 import 'package:splg_customer/domain/payment_state.dart';
 import 'package:splg_customer/ui/views/order_tracking/payment_state_reader.dart';
 import 'package:splg_customer/services/order_tracking_service.dart';
@@ -50,8 +48,7 @@ enum TrackingStage {
 /// avisar.
 const trackingPollInterval = Duration(seconds: 20);
 
-class OrderTrackingViewModel extends BaseViewModel
-    with WidgetsBindingObserver, TransferPayment {
+class OrderTrackingViewModel extends BaseViewModel with WidgetsBindingObserver {
   OrderTrackingViewModel({
     required this.orderId,
     this.pollInterval = trackingPollInterval,
@@ -250,28 +247,6 @@ class OrderTrackingViewModel extends BaseViewModel
   bool _depositPaid = false;
   PaymentState? _paymentState;
   String _paymentStatus = 'pending';
-  String? _loadedPaymentStatus;
-
-  @override
-  String get transferOrderId => orderId;
-  @override
-  bool get transferIsOnline =>
-      _order != null && OrderPayments.of(_order!) == OrderPaymentKind.transfer;
-  @override
-  bool get transferCancelled => isCancelled;
-  @override
-  String get transferPaymentStatus => _paymentStatus;
-  @override
-  double? get transferAmount => _order?.total;
-
-  /// Datos bancarios y comprobantes: se leen la primera vez y cada vez que el
-  /// pago cambia de estado (p. ej. la distribuidora lo confirma).
-  Future<void> _refreshTransfer() async {
-    if (!transferIsOnline || _loadedPaymentStatus == _paymentStatus) return;
-    _loadedPaymentStatus = _paymentStatus;
-    await loadTransfer();
-    if (!_closed) notifyListeners();
-  }
 
   /// El estado del pago de Mercado Pago que informa el back (texto, motivo, si
   /// se puede reintentar). Null mientras no se sepa o si el pedido no es de
@@ -914,7 +889,6 @@ class OrderTrackingViewModel extends BaseViewModel
   void _applyOrder(Map<String, dynamic> raw, {bool fresh = true}) {
     _order = OrderApiMapper.parseOrder(raw);
     _readExpress(raw);
-    unawaited(_refreshTransfer());
     _cancellationReason =
         _readString(raw, const ['cancellation_reason']) ?? _cancellationReason;
     _cancelledBy = _readString(raw, const ['cancelledBy']) ?? _cancelledBy;

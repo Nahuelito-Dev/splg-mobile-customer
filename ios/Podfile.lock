@@ -1,9 +1,6 @@
 PODS:
   - app_links (6.4.1):
     - Flutter
-  - file_picker_darwin (1.0.0):
-    - Flutter
-    - FlutterMacOS
   - Firebase/Auth (12.15.0):
     - Firebase/CoreOnly
     - FirebaseAuth (~> 12.15.0)
@@ -125,7 +122,6 @@ PODS:
 
 DEPENDENCIES:
   - app_links (from `.symlinks/plugins/app_links/ios`)
-  - file_picker_darwin (from `.symlinks/plugins/file_picker_darwin/darwin`)
   - firebase_auth (from `.symlinks/plugins/firebase_auth/ios`)
   - firebase_core (from `.symlinks/plugins/firebase_core/ios`)
   - firebase_messaging (from `.symlinks/plugins/firebase_messaging/ios`)
@@ -165,8 +161,6 @@ SPEC REPOS:
 EXTERNAL SOURCES:
   app_links:
     :path: ".symlinks/plugins/app_links/ios"
-  file_picker_darwin:
-    :path: ".symlinks/plugins/file_picker_darwin/darwin"
   firebase_auth:
     :path: ".symlinks/plugins/firebase_auth/ios"
   firebase_core:
@@ -200,7 +194,6 @@ EXTERNAL SOURCES:
 
 SPEC CHECKSUMS:
   app_links: 585674be3c6661708e6cd794ab4f39fb9d8356f9
-  file_picker_darwin: 27e043831d68462d54f1c40e724b1f53c9d1e8be
   Firebase: a8539b633d474fbeb654c7043f9c1649e274045b
   firebase_auth: 92f24182be81073cb370710ad6f754932415a99b
   firebase_core: ee2e6c050e05882c2453c21efd082627351c9d38

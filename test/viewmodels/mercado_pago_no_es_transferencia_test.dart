@@ -8,14 +8,12 @@ import 'package:splg_customer/domain/order_breakdown.dart';
 import 'package:splg_customer/domain/order_payments.dart';
 import 'package:splg_customer/services/customer_service.dart';
 import 'package:splg_customer/services/order_tracking_service.dart';
-import 'package:splg_customer/services/transfer_receipt_service.dart';
 import 'package:splg_customer/ui/common/formatters.dart';
 import 'package:splg_customer/ui/views/order_tracking/order_tracking_viewmodel.dart';
 import 'package:splg_lib/domain/order.dart';
 import 'package:splg_lib/maps/route_service.dart';
 import 'package:splg_lib/maps/route_tracker.dart';
 
-import '../helpers/fake_transfer_receipt_service.dart';
 import '../helpers/fixtures.dart';
 import '../helpers/test_helpers.dart';
 import '../helpers/test_helpers.mocks.dart';
@@ -110,14 +108,11 @@ void main() {
 
   group('seguimiento', () {
     late MockOrderTrackingService tracking;
-    late FakeTransferReceiptService transfer;
     late Map<String, dynamic> server;
 
     setUp(() {
       registerServices();
       tracking = locator<OrderTrackingService>() as MockOrderTrackingService;
-      transfer =
-          locator<TransferReceiptService>() as FakeTransferReceiptService;
       final customers = locator<CustomerService>() as MockCustomerService;
       when(customers.token).thenAnswer((_) async => 'tok');
       when(customers.customer).thenReturn(customerWith());
@@ -147,45 +142,20 @@ void main() {
       return model;
     }
 
-    test(
-        'un pedido de Mercado Pago no pide datos bancarios ni ofrece '
-        'subir comprobante', () async {
-      server = pedidoDelBack('mercadopago');
-      final model = await abrir();
-
-      expect(model.transferIsOnline, isFalse);
-      expect(model.paymentStateLabel, isNull);
-      expect(model.canPayByTransfer, isFalse);
-      expect(model.showTransferCard, isFalse);
-      expect(transfer.calls.where((c) => c.startsWith('bank:')), isEmpty);
-      model.dispose();
-    });
-
     for (final (nombre, detail, method) in [
+      ('de Mercado Pago', 'mercadopago', 'online'),
       ('en línea sin detalle', null, 'online'),
       ('a cuenta corriente', 'account', 'account'),
+      ('viejo por transferencia', 'transfer', 'online'),
     ]) {
-      test('un pedido $nombre no pide datos bancarios ni ofrece comprobante',
+      test('un pedido $nombre se sigue viendo, sin pago por transferencia',
           () async {
         server = pedidoDelBack(detail, method: method);
         final model = await abrir();
 
-        expect(model.transferIsOnline, isFalse);
-        expect(model.paymentStateLabel, isNull);
-        expect(model.showTransferCard, isFalse);
-        expect(transfer.calls.where((c) => c.startsWith('bank:')), isEmpty);
+        expect(model.hasOrderLoaded, isTrue);
         model.dispose();
       });
     }
-
-    test('un pedido por transferencia sí pide los datos bancarios', () async {
-      server = pedidoDelBack('transfer');
-      final model = await abrir();
-
-      expect(model.transferIsOnline, isTrue);
-      expect(model.paymentStateLabel, 'Pendiente de pago');
-      expect(transfer.calls, contains('bank:o1'));
-      model.dispose();
-    });
   });
 }

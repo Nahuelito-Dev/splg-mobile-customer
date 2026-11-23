@@ -13,7 +13,6 @@ import 'package:splg_customer/domain/order_breakdown.dart';
 import 'package:splg_customer/domain/order_status_entry.dart';
 import 'package:splg_customer/domain/payment_outcome.dart';
 import 'package:splg_customer/domain/rating_summary.dart';
-import 'package:splg_customer/domain/order_payments.dart';
 import 'package:splg_customer/domain/reserved_orders.dart';
 import 'package:splg_customer/domain/order_receiver.dart';
 import 'package:splg_customer/domain/order_refund.dart';
@@ -28,32 +27,15 @@ import 'package:splg_customer/services/order_document_service.dart';
 import 'package:splg_customer/ui/common/formatters.dart';
 import 'package:splg_customer/ui/common/live_notice.dart';
 import 'package:splg_customer/ui/common/load_view_model.dart';
-import 'package:splg_customer/ui/common/transfer_payment.dart';
 
 /// Detalle de un pedido con sus acciones según el estado: seguimiento,
 /// calificar, reclamar, cancelar, modificar y repetir. Parte del pedido que
 /// trae la lista y lo refresca con `GET /orders/:id`.
-class OrderDetailViewModel extends LoadViewModel with TransferPayment {
+class OrderDetailViewModel extends LoadViewModel {
   OrderDetailViewModel({required this.orderId, Order? initial})
       : order = initial;
 
   final String orderId;
-
-  @override
-  String get transferOrderId => orderId;
-  @override
-  bool get transferIsOnline =>
-      order != null &&
-      OrderPayments.of(order!) == OrderPaymentKind.transfer &&
-      !isReserved;
-  @override
-  bool get transferCancelled => order?.status == OrderStatus.cancelled;
-  @override
-  String get transferPaymentStatus => breakdown?.paymentStatus ?? 'pending';
-  @override
-  double? get transferAmount => breakdown?.isReservation == true
-      ? breakdown?.remainingBalance ?? breakdown?.total
-      : breakdown?.total ?? order?.total;
 
   final _history = locator<HistoryService>();
   final _nav = locator<NavigationService>();
@@ -113,7 +95,6 @@ class OrderDetailViewModel extends LoadViewModel with TransferPayment {
 
   Future<void> _loadExtras() => Future.wait([
         _loadRefunds(),
-        loadTransfer(),
         _loadHistory(),
         _loadDriverSummary(),
       ]);
