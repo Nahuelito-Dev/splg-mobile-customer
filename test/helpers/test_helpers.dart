@@ -42,6 +42,9 @@ import 'package:splg_customer/domain/my_claim.dart';
 import 'package:splg_lib/permissions/app_permission.dart';
 // @stacked-import
 
+import 'package:splg_customer/domain/order_revisit.dart';
+import 'package:splg_customer/services/order_revisit_service.dart';
+
 import 'fixtures.dart';
 import 'test_helpers.mocks.dart';
 
@@ -120,6 +123,7 @@ void registerServices() {
   getAndRegisterPhotoService();
   getAndRegisterProfilePhotoService();
   getAndRegisterOrderDocumentService();
+  getAndRegisterOrderRevisitService();
   getAndRegisterMercadoPagoCheckoutService();
   getAndRegisterRepurchaseService();
   getAndRegisterCylinderRecoveryService();
@@ -334,5 +338,87 @@ MockSessionService getAndRegisterSessionService() {
   _removeRegistrationIfExists<SessionService>();
   final service = MockSessionService();
   locator.registerSingleton<SessionService>(service);
+  return service;
+}
+
+/// La nueva visita de un pedido en las pruebas: sin visitas fallidas, salvo
+/// que se le cargue una. Guarda lo que la app le pidió.
+class FakeOrderRevisitService implements OrderRevisitService {
+  FakeOrderRevisitService({this.revisit, this.days = const []});
+
+  OrderRevisit? revisit;
+  List<RevisitDay> days;
+
+  /// Texto con el que fallan «Me sirve» y la elección (null: salen bien).
+  String? rejection;
+  String? optionsFailure;
+  bool fetchFails = false;
+
+  int fetches = 0;
+  int accepts = 0;
+  int optionReads = 0;
+  final List<(String, String)> choices = [];
+
+  static const none = OrderRevisit(status: null, failedVisitCount: 0);
+
+  @override
+  Future<ApiResult<OrderRevisit>> fetch(String orderId) async {
+    fetches++;
+    if (fetchFails) return const ApiResult.fail('Sin conexión');
+    return ApiResult.ok(revisit ?? none);
+  }
+
+  @override
+  Future<ApiResult<List<RevisitDay>>> options(String orderId) async {
+    optionReads++;
+    final failure = optionsFailure;
+    return failure == null ? ApiResult.ok(days) : ApiResult.fail(failure);
+  }
+
+  OrderRevisit _confirmed({String? date, String? slot}) {
+    final current = revisit ?? none;
+    RevisitSlot? chosen;
+    for (final d in days) {
+      if (d.date != date) continue;
+      for (final s in d.slots) {
+        if (s.timeSlotId == slot) chosen = s;
+      }
+    }
+    return OrderRevisit(
+      status: 'confirmed',
+      failedVisitCount: current.failedVisitCount,
+      scheduledDate: date ?? current.scheduledDate,
+      timeSlotId: slot ?? current.timeSlotId,
+      timeSlotName: chosen?.name ?? current.timeSlotName,
+      windowStart: chosen?.startTime ?? current.windowStart,
+      windowEnd: chosen?.endTime ?? current.windowEnd,
+    );
+  }
+
+  @override
+  Future<ApiResult<OrderRevisit>> accept(String orderId) async {
+    accepts++;
+    final failure = rejection;
+    if (failure != null) return ApiResult.fail(failure);
+    return ApiResult.ok(revisit = _confirmed());
+  }
+
+  @override
+  Future<ApiResult<OrderRevisit>> choose(
+    String orderId, {
+    required String date,
+    required String timeSlotId,
+  }) async {
+    choices.add((date, timeSlotId));
+    final failure = rejection;
+    if (failure != null) return ApiResult.fail(failure);
+    return ApiResult.ok(revisit = _confirmed(date: date, slot: timeSlotId));
+  }
+}
+
+FakeOrderRevisitService getAndRegisterOrderRevisitService() {
+  _removeRegistrationIfExists<OrderRevisitService>();
+  final service = FakeOrderRevisitService();
+  locator.registerSingleton<OrderRevisitService>(service);
   return service;
 }

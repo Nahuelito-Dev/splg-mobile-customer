@@ -32,6 +32,7 @@ import '../services/rating_service.dart';
 import '../services/session_service.dart';
 import '../services/time_slot_service.dart';
 import '../services/mercado_pago_checkout_service.dart';
+import '../services/order_revisit_service.dart';
 
 final locator = StackedLocator.instance;
 
@@ -67,4 +68,5 @@ Future<void> setupLocator({
   locator.registerLazySingleton(() => ProfilePhotoService());
   locator.registerLazySingleton(() => OrderDocumentService());
   locator.registerLazySingleton(() => MercadoPagoCheckoutService());
+  locator.registerLazySingleton(() => OrderRevisitService());
 }

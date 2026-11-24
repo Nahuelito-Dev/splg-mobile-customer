@@ -4,6 +4,8 @@ import 'package:splg_lib/splg_lib.dart';
 import 'package:stacked/stacked.dart';
 import 'package:splg_customer/ui/common/status_bar.dart';
 
+import 'package:splg_customer/ui/widgets/revisit/revisit_card.dart';
+
 import 'order_tracking_viewmodel.dart';
 import 'widgets/arriving_banner.dart';
 import 'widgets/delivery_code_card.dart';
@@ -316,6 +318,11 @@ class _ActiveContent extends StatelessWidget {
                   const SizedBox(height: 12),
                   _DriverCard(model: model),
                 ],
+                RevisitCard(
+                  key: ValueKey('revisit-${model.orderId}'),
+                  orderId: model.orderId,
+                  padding: const EdgeInsets.only(top: 12),
+                ),
                 if (model.showDeliveryCode) ...[
                   const SizedBox(height: 12),
                   DeliveryCodeCard(

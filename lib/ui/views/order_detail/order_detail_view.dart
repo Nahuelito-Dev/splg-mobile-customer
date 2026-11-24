@@ -7,6 +7,7 @@ import 'package:splg_customer/ui/widgets/app_info.dart';
 import 'package:splg_customer/services/order_document_service.dart';
 import 'package:splg_customer/ui/common/formatters.dart';
 import 'package:splg_customer/ui/widgets/load_scaffold.dart';
+import 'package:splg_customer/ui/widgets/revisit/revisit_card.dart';
 import 'order_detail_viewmodel.dart';
 
 class OrderDetailView extends StackedView<OrderDetailViewModel> {
@@ -124,6 +125,12 @@ class OrderDetailView extends StackedView<OrderDetailViewModel> {
                             style: type.caption
                                 .copyWith(fontWeight: FontWeight.w700)),
                       ),
+                    RevisitCard(
+                      // Otra tarjeta si el detalle pasa a mostrar otro pedido.
+                      key: ValueKey('revisit-$orderId'),
+                      orderId: orderId,
+                      padding: const EdgeInsets.only(top: 12),
+                    ),
                     const SizedBox(height: 16),
                     if (model.reservationRows.isNotEmpty) ...[
                       AppInfoSection(

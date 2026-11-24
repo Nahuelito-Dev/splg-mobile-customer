@@ -7,6 +7,7 @@ import 'package:stacked_services/stacked_services.dart';
 import 'package:splg_customer/services/history_service.dart';
 import 'package:splg_customer/services/order_document_service.dart';
 import 'package:splg_customer/services/mercado_pago_checkout_service.dart';
+import 'package:splg_customer/services/order_revisit_service.dart';
 import 'package:splg_customer/services/gas_cylinder_service.dart';
 import 'package:splg_customer/services/customer_service.dart';
 import 'package:splg_customer/services/cart_service.dart';
@@ -118,6 +119,7 @@ import 'package:splg_customer/ui/views/public_catalog/public_catalog_view.dart';
     LazySingleton(classType: ProfilePhotoService),
     LazySingleton(classType: OrderDocumentService),
     LazySingleton(classType: MercadoPagoCheckoutService),
+    LazySingleton(classType: OrderRevisitService),
 // @stacked-service
   ],
   bottomsheets: [

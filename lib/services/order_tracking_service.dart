@@ -149,6 +149,7 @@ class OrderTrackingService {
   final _codeBlockedController = StreamController<void>.broadcast();
   final _expressDegradedController = StreamController<void>.broadcast();
   final _orderChangedController = StreamController<void>.broadcast();
+  final _revisitController = StreamController<void>.broadcast();
   final _liveEventController = StreamController<OrderLiveEvent>.broadcast();
 
   /// Si el back cortó la conexión por el token vencido (`server:session-expired`):
@@ -186,6 +187,10 @@ class OrderTrackingService {
   /// (`order:updated`), se aprobó el pago (`order:payment-approved`) o se
   /// reintegró (`order:payment-refunded`). Hay que volver a leerlo.
   Stream<void> get orderChanges => _orderChangedController.stream;
+
+  /// No se pudo entregar y hay una nueva visita, o la nueva visita cambió
+  /// (`order:rescheduled`, `order:delivery-failed`). Hay que volver a leerla.
+  Stream<void> get revisitChanges => _revisitController.stream;
 
   /// El mismo aviso que [orderChanges], con lo necesario para contárselo al
   /// cliente. Llega después de pedir la relectura.
@@ -410,6 +415,8 @@ class OrderTrackingService {
     _socket?.on('order:delivery-code-blocked', onDeliveryCodeBlocked);
     _socket?.on('order:express-degraded', onExpressDegraded);
     _socket?.on('order:updated', onOrderUpdated);
+    _socket?.on('order:rescheduled', onRevisitChanged);
+    _socket?.on('order:delivery-failed', onRevisitChanged);
     _socket?.on('order:payment-approved', onPaymentApproved);
     _socket?.on('order:payment-refunded', onPaymentRefunded);
     _socket?.on('server:session-expired', onSessionExpired);
@@ -438,6 +445,8 @@ class OrderTrackingService {
     _socket?.off('order:delivery-code-blocked');
     _socket?.off('order:express-degraded');
     _socket?.off('order:updated');
+    _socket?.off('order:rescheduled');
+    _socket?.off('order:delivery-failed');
     _socket?.off('order:payment-approved');
     _socket?.off('order:payment-refunded');
     _socket?.off('server:session-expired');
@@ -490,6 +499,16 @@ class OrderTrackingService {
     final data = _toMap(payload);
     if (data == null || !_isForTrackedOrder(data)) return;
     _orderChangedController.add(null);
+  }
+
+  /// Entrega fallida o nueva visita del pedido en seguimiento: se relee el
+  /// pedido (cambió el día de entrega) y su nueva visita.
+  @visibleForTesting
+  void onRevisitChanged(dynamic payload) {
+    final data = _toMap(payload);
+    if (data == null || !_isForTrackedOrder(data)) return;
+    onOrderChanged(payload);
+    _revisitController.add(null);
   }
 
   @visibleForTesting
